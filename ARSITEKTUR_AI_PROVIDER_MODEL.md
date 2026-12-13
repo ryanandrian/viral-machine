@@ -877,6 +877,14 @@ RAD gagal, `The model 'gpt-image-1-mini' does not exist` — ditolak SEBELUM tag
 | `ai_providers.base_url` | wajib untuk vendor OpenAI-compatible | panggilan ke alamat salah |
 | `ai_models.model_id` | **ID resmi vendor** (bukan `model_key`), sertakan versi | gagal di vendor tiap produksi |
 | `ai_models.default_params` | **gambar** `{size,steps}` · **video** `{aspect_ratio,duration,duration_param,allowed_durations}` · naskah/suara `{}` | dikirim **apa adanya** ke vendor: kunci ngawur = 400, dan penolakan parameter berkelas `UNKNOWN` = **boleh diulang** ⇒ kredit tenant terbakar (anatomi insiden `seed`, 37 kejadian) |
+
+> **⚠️ RASIO GAMBAR TIDAK PERLU DIPAKSAKAN (13-Des).** Mesin video menuntut 9:16, tapi `size` model
+> gambar **tidak harus** 9:16: penyiapan klip kini memperbesar proporsional lalu **memotong pinggir**
+> (`force_original_aspect_ratio=increase,crop`), jadi proporsi gambar SELALU selamat. Dulu ia
+> ditarik (kotak 300x300 keluar 316x374). Akibatnya: **jangan** mengubah `size` demi "menyesuaikan
+> bingkai" — itu tak lagi perlu, dan gambar yang rasionya jauh dari 9:16 hanya kehilangan pinggir.
+> Dokumen resmi Cloudflare (`flux-1-schnell`) menyatakan ukuran **tidak bisa** diatur — itu bukan
+> cacat setelan. Dijaga `tests/test_gambar_tidak_ditarik.py` (diukur dari piksel hasil render).
 | `ai_models.pricing` | wajib sebelum dinyalakan; `per_request_usd`/`per_second_usd`/trio video **tak pernah** ditulis sinkron otomatis. **SATUANNYA harus yang dikenali `ai_cost` untuk JENIS itu** — bukan sekadar "ada isinya": umpan menulis satuan yang vendor pakai, dan itu bisa bukan satuan yang mesin kita hitung *(22-Agu: `gemini-2.5-flash-preview-tts` ber-harga token pada baris `component=tts` → biaya suara **Rp 0** di 4 channel aktif selama 16 produksi; lencana "harga kosong" tak menyala karena harganya memang tidak kosong)*. Penuntun satuan per jenis kini tampil di editor harga panel | biaya tenant **dilaporkan lebih murah dari kenyataan**, produksi tetap jalan (**nol rem berbasis biaya**). **Sejak 22-Agu tak lagi senyap:** `report_unpriced_models` melapor harian dari bukti produksi |
 | `tts_profiles.adapter` | ∈ `tts_adapter` | penyedia BARU dengan adapter kosong ⇒ `TTSError` |
 | `tts_profiles.delivery_wps` | wajib benar | kosong ⇒ jatuh **senyap** ke 2.4 ⇒ anggaran kata salah ⇒ durasi melenceng ⇒ QC menolak |

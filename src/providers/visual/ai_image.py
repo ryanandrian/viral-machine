@@ -809,13 +809,39 @@ class AIImageProvider(VisualProvider):
     # Arah gerak (Fase 2, dari content_beats.motion_dir via resolve_motion_sequence). zoom=pusat; pan=geser full-span.
     _PAN_DIRS = {"pan_lr", "pan_rl", "pan_ud", "pan_du", "pan_diag", "pan_diag_rev"}
 
+    # [13-Des] PENYIAPAN GAMBAR — SATU tempat untuk KETIGA cabang arah di `_build_motion_vf`.
+    #
+    # CACAT YANG DIPERBAIKI (terukur, dilaporkan owner): dulu tiap cabang memakai `scale=8000:-1`
+    # sendirian, lalu `zoompan ... s=1080x1920` MEREKATKAN gambar ke bingkai. Untuk gambar yang
+    # rasionya bukan 9:16, perekatan itu mengubah skala TIAP SUMBU secara berbeda = gambar DITARIK.
+    # Diukur dengan kotak 300x300 pada gambar 1024x1536 (`gpt-image-*`): keluar 316x374, ~18% melar
+    # ke atas ⇒ wajah & badan tampak kurus-memanjang di setiap video. `cf-flux-schnell` (persegi,
+    # ukurannya TIDAK bisa diatur menurut dokumen Cloudflare) lebih parah lagi.
+    #
+    # PERBAIKANNYA: perbesar PROPOSIONAL sampai menutupi bingkai (`force_original_aspect_ratio=
+    # increase`), lalu POTONG pinggirnya (`crop`) — gaya foto profil, bukan ditarik. `zoompan`
+    # sesudahnya menerima gambar yang rasionya SUDAH 9:16, jadi ia tak mengubah bentuk apa pun lagi.
+    #
+    # NOL REGRESI untuk model yang sudah benar: `flux-*` (fal) & `gemini-*` menghasilkan 1080x1920
+    # sejak awal ⇒ "perbesar sampai menutupi" = perbesaran yang sama persis dengan sebelumnya, nol
+    # piksel terpotong. Dibuktikan `tests/test_gambar_tidak_ditarik.py` (8 uji, 7 MERAH dulu).
+    #
+    # 8000 = kanvas kerja (angka yang sudah dipakai sejak awal, cukup besar untuk zoompan).
+    # `scale_after` SENGAJA tidak dipakai: `iw`/`ih` sesudah `scale` bisa ganjil, zoompan butuh genap.
+    _SIAP = "scale=8000:14222:force_original_aspect_ratio=increase,crop=8000:14222"
+
     @staticmethod
     def _build_motion_vf(direction: str, frames: int, intensity: str = "normal", rate: float = 0.04) -> str:
         """Filter ffmpeg Ken Burns 1 klip: kecepatan-konstan + full-span + intensitas per-niche + ARAH (Fase 2).
-        TAK memengaruhi durasi (dipaku `-t` di pemanggil). Arah/intensitas tak dikenal → default aman."""
+        TAK memengaruhi durasi (dipaku `-t` di pemanggil). Arah/intensitas tak dikenal → default aman.
+
+        [13-Des] Proporsi gambar SELAMAT: penyiapan (`AIImageProvider._SIAP`) memperbesar
+        proporsional lalu memotong pinggir, sehingga `zoompan` tak pernah menarik gambar. Kotak
+        persegi tetap persegi (diukur dari piksel hasil render, bukan dari teks filter)."""
         factor = AIImageProvider._MOTION_INTENSITY.get(intensity, 1.0)
         dur = frames / 30.0
         S   = "s=1080x1920,setsar=1"
+        P   = AIImageProvider._SIAP
         CX, CY = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"      # titik tengah
         XMAX, YMAX = "(iw-iw/zoom)", "(ih-ih/zoom)"
         if direction in ("zoom_in", "zoom_out"):
@@ -828,8 +854,8 @@ class AIImageProvider(VisualProvider):
             inc = round(travel / frames, 6)                  # full-span: capai target di frame terakhir
             z = round(1.0 + travel, 4)
             if direction == "zoom_in":
-                return f"scale=8000:-1,zoompan=z='min(zoom+{inc:.6f},{z})':d={frames}:x='{CX}':y='{CY}':{S}"
-            return f"scale=8000:-1,zoompan=z='if(eq(on,1),{z},max(zoom-{inc:.6f},1.0))':d={frames}:x='{CX}':y='{CY}':{S}"
+                return f"{P},zoompan=z='min(zoom+{inc:.6f},{z})':d={frames}:x='{CX}':y='{CY}':{S}"
+            return f"{P},zoompan=z='if(eq(on,1),{z},max(zoom-{inc:.6f},1.0))':d={frames}:x='{CX}':y='{CY}':{S}"
         # pan family — zoom ditahan; geser 0→penuh sepanjang klip (full-span, arah sesuai direction).
         z = round(1.0 + AIImageProvider._PANZOOM * factor, 4)
         fwd = f"on/{frames}"; rev = f"(1-on/{frames})"
@@ -845,7 +871,7 @@ class AIImageProvider(VisualProvider):
         x, y = DIRS.get(direction, (CX, CY))                 # arah tak dikenal → tahan-tengah (aman)
         if direction == "still":
             z = round(1.0 + 0.04 * factor, 4)
-        return f"scale=8000:-1,zoompan=z='{z}':d={frames}:x='{x}':y='{y}':{S}"
+        return f"{P},zoompan=z='{z}':d={frames}:x='{x}':y='{y}':{S}"
 
     @staticmethod
     def _image_to_video(

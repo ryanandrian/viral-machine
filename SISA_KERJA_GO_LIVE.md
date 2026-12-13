@@ -1429,6 +1429,24 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
 ---
 
 ### Changelog
+- **2026-12-13 — 🖼️ GAMBAR BERHENTI DITARIK MASUK BINGKAI (dilaporkan owner: "merusak penampakan").**
+  **Cacatnya terukur, bukan kesan:** mesin menyiapkan gambar dengan `scale=8000:-1` lalu `zoompan`
+  MEREKATKANNYA ke 1080x1920. Untuk gambar yang rasionya bukan 9:16, perekatan itu mengubah skala
+  tiap sumbu secara berbeda = gambar **ditarik**. Diukur dengan kotak 300x300 pada gambar 1024x1536:
+  keluar **316x374** (~18% melar ke atas) — wajah & badan tampak kurus-memanjang di tiap video.
+  **Radius:** `gpt-image-*` (2:3) dan `cf-flux-schnell` (persegi — dokumen resmi Cloudflare:
+  ukurannya **tidak bisa** diatur) ⇒ kena. `flux-*` (fal) & `gemini-*` sudah 9:16 ⇒ kebetulan benar.
+  **Jadi yang salah bukan vendor, melainkan satu baris penyiapan gambar milik kita.**
+  **Perbaikannya: MENGHAPUS, bukan menambah lapis** — `scale=8000:-1` diganti
+  `scale=...:force_original_aspect_ratio=increase,crop=...` (perbesar proporsional → potong pinggir,
+  gaya foto profil). Ditaruh di SATU konstanta (`AIImageProvider._SIAP`) yang dipakai **ketiga**
+  cabang arah, supaya tak bisa berbeda diam-diam lagi.
+  **Bukti:** berkas uji BARU `tests/test_gambar_tidak_ditarik.py` (8 uji, **7 MERAH dulu** di kode
+  lama; sabotase = 7 merah lagi) mengukur dari **piksel hasil render ffmpeg sungguhan**, bukan teks
+  filter. Klip produksi nyata: kotak persegi keluar **376x376** (sebelumnya 316x374). Nol regresi:
+  gambar yang sudah 9:16 tetap 360x360 utuh. **1586 uji hijau.**
+  **Batas jujur:** gambar yang rasionya jauh dari 9:16 (persegi/Cloudflare) kehilangan ±19% lebar —
+  itu tak terhindarkan; pilihannya hanya buang pinggir (proporsi benar) atau tarik (proporsi rusak).
 - **2026-12-12 — 🪦 MODEL DIMATIKAN VENDOR: kelas galat + anjuran layar ditutup (owner: "jangan bikin alur baru").**
   **Pemicu:** owner melaporkan uji produksi channel *RAD The Explorer* gagal berulang dengan pesan
   *"periksa kredensial atau kredit AI untuk OpenAI GPT — gpt-image-1-mini"*, setelah ia menambah kredit.
