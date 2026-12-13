@@ -99,6 +99,24 @@ _RX_PARAM_CACAT = re.compile(
     r"unknown (?:parameter|argument|field|propert)|unexpected keyword|"
     r"unrecognized (?:parameter|argument|field)", re.I)
 
+# ── MODEL YANG DIPENSIUNKAN VENDOR = KELAS YANG SUDAH ADA, pada VENDOR MANA PUN ───────────────
+# Lahir 12-Des dari 6 produksi RAD The Explorer yang gagal beruntun sesudah OpenAI mematikan
+# `gpt-image-1-mini` (1 Des 2026). Jawaban vendornya:
+#   Error code: 400 - {'error': {'message': "The model 'gpt-image-1-mini' does not exist.",
+#                                'type': 'image_generation_user_error', 'param': 'model',
+#                                'code': 'invalid_value'}}
+# Kode `invalid_value` TIDAK BISA dipetakan: ia juga dipakai untuk parameter yang KITA kirim cacat
+# (salah-petakan = channel tenant direm karena salah kita). Yang berbicara justru KALIMATNYA, dan
+# kalimat itu bentuk baku yang sama di seluruh keluarga OpenAI (dokumen error-codes + sampel nyata).
+#
+# ⚠️ SENGAJA SEMPIT — wajib menyebut MODEL **dan** menyatakan ia TIDAK ADA, berurutan. Pola lebar
+# ("does not exist" · "invalid value") DIUJI dan DITOLAK: ia menangkap galat parameter milik kita.
+# Kalimat ambigu yang sudah diketahui ("does not exist or you do not have access to it") memang
+# ambigu soal KENAPA — tapi tindakan tenantnya sama, "pilih model lain", dan karantina katalog tetap
+# menimbang buktinya sendiri (`karantina_model.py`: bukti lemah → nol karantina).
+_RX_MODEL_MATI = re.compile(
+    r"the model\s+[`'\"]?[\w.\-:/]+[`'\"]?\s+(?:does not exist|no longer exists)", re.I)
+
 # Tipe agregator yang berarti "ini galat vendor DI BALIK saya, saya hanya meneruskan".
 _TERUSAN: frozenset[str] = frozenset({"downstream_service_error", "downstream_service_unavailable"})
 
@@ -377,6 +395,14 @@ def golongkan(penyedia: str, *, status: int | None = None, kode=None,
 
     if _RX_BERKALA.search(teks):
         return Putusan(ErrorClass.RATE_LIMIT, pesan, False, "batas-berkala")
+
+    # ── MODEL DIPENSIUNKAN VENDOR — berlaku LINTAS-VENDOR, bukan per tabel ─────────────────────
+    # Ditaruh SEBELUM "parameter kita ditolak" karena bentuk OpenAI membawa `code: invalid_value`
+    # sekaligus: bila penolakan parameter dicoba dulu, kalimat model-mati akan tertuduh "salah kita"
+    # dan tenant tak diberi tahu bahwa modelnya sudah tiada. Ditaruh SESUDAH tabel vendor supaya
+    # kode/tanda yang lebih spesifik tetap menang.
+    if _RX_MODEL_MATI.search(teks):
+        return Putusan(ErrorClass.MODEL_UNAVAILABLE, pesan, False, "model-mati-vendor")
 
     # ── PARAMETER YANG KITA KIRIM DITOLAK = SALAH KITA, berlaku untuk VENDOR MANA PUN ──────────
     # Ditaruh di jalur generik (bukan per-vendor) supaya vendor/model yang BELUM ADA hari ini pun

@@ -183,3 +183,39 @@ class TestC_ServerJugaMenolakUbahIdentitas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestE_SuntingSebagianTakTerkunciPagarIdentitas(unittest.TestCase):
+    """Pagar "identitas terkunci" HARAM menghalangi suntingan yang BUKAN identitas.
+
+    Cacat yang dijaga (owner, 12-Des): mengisi satu parameter `default_params` pada
+    `gpt-image-2.5-flare` ditolak dengan *"Tidak bisa diubah: model ini masih dipakai 1 channel
+    (RAD The Explorer)"*. Sebabnya: formulir sunting mengirim SELURUH kolom — termasuk
+    `provider_key`/`component`/`model_id` yang admin tak sentuh — sehingga pagar server (benar)
+    melihat "identitas berubah" pada setiap penyimpanan. Model yang dipakai channel jadi TIDAK BISA
+    disunting sama sekali: "kunci tanpa jalur buka".
+    """
+
+    def test_formulir_mengirim_hanya_kolom_yang_berubah(self):
+        layar = _baca(LAYAR)
+        i = layar.find("async function saveRowEdit")
+        self.assertGreater(i, 0, "penyimpan formulir sunting tak ditemukan")
+        blok = layar[i:i + 1400]
+        self.assertIn("awal", blok,
+                      "formulir tak menyimpan nilai AWAL ⇒ mustahil tahu kolom mana yang benar-benar "
+                      "diubah, dan pagar identitas menghalangi suntingan yang bukan identitas")
+        self.assertRegex(blok, r"if \(baru !== lama\) patch\[k\] = baru",
+                         "formulir masih mengirim SELURUH kolom (bukan hanya yang berubah) ⇒ memakai "
+                         "satu parameter pada model yang dipakai channel tetap ditolak")
+
+    def test_pagar_server_tetap_utuh(self):
+        """Melonggarkan LAYAR haram melonggarkan SERVER: perubahan identitas yang SUNGGUH berubah
+        tetap harus ditolak, termasuk lewat jalur skrip."""
+        rute = _baca("apps/web/src/app/api/admin/catalog/route.ts")
+        self.assertIn('const KOLOM_IDENTITAS = ["provider_key", "component", "model_id"];', rute,
+                      "daftar kolom identitas di server longgar/berubah")
+        self.assertIn("identitas_terkunci", rute)
+
+
+if __name__ == "__main__":
+    unittest.main()

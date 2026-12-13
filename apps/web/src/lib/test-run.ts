@@ -61,7 +61,9 @@ export async function latestTestResult(tenantId: string, nicheId: string, jobTyp
   let video_url: string | null = null;
   if (job.run_id) {
     const { data: pr } = await a.from("production_runs")
-      .select("status, qc_passed, viral_score, topic, elapsed_seconds, error_message, run_metadata, youtube_video_id, youtube_url")
+      // `error_class` (12-Des): layar uji memakainya untuk memilih ANJURAN per-kelas (§9) —
+      // tanpa itu SEMUA kegagalan berbunyi "periksa kredit", termasuk model yang dimatikan vendor.
+      .select("status, qc_passed, viral_score, topic, elapsed_seconds, error_message, error_class, run_metadata, youtube_video_id, youtube_url")
       .eq("run_id", job.run_id).maybeSingle();
     run = pr ?? null;
     let s3key = (pr?.run_metadata as { video_s3?: string } | null)?.video_s3;

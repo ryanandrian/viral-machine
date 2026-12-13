@@ -11,7 +11,7 @@ import { PesanGalat } from "@/components/gate-message";
 
 function Bi({ id, en }: { id: string; en: string }) { return (<><span data-id>{id}</span><span data-en>{en}</span></>); }
 
-type TestRun = { status: string; qc_passed: boolean | null; viral_score: number | null; topic: string | null; elapsed_seconds: number | null; error_message: string | null; youtube_video_id?: string | null; youtube_url?: string | null };
+type TestRun = { status: string; qc_passed: boolean | null; viral_score: number | null; topic: string | null; elapsed_seconds: number | null; error_message: string | null; error_class?: string | null; youtube_video_id?: string | null; youtube_url?: string | null };
 type TestProgress = { step: number; total: number; label: string; last_log: string };
 export type TestInfo = { id: string; status: string; error: string | null; created_at: string; completed_at: string | null; run: TestRun | null; video_url: string | null; progress: TestProgress | null };
 

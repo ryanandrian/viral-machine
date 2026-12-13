@@ -476,9 +476,13 @@ class Pipeline:
                 # ke tenant (layar detail run + tabel run: `error_message`). Kalimat "no clips downloaded"
                 # sendirian membuat tenant buta: sampel nyata 14-Jul, penyedia berkata "saldo habis, isi
                 # ulang di dashboard billing" — 3 run terbakar tanpa tenant pernah tahu itu.
-                # SENGAJA tanpa `error_class`: itu memicu FAST_FAIL (rem setelah 1 gagal) = keputusan
-                # produk, menunggu ketok owner (§8e). Pola sama dgn niche_selector.last_error di STEP 1.
-                raise VisualError(self._pesan_gagal_visual(), step="visual")
+                # [12-Des] KELAS + ASAL ikut dibawa lewat `_galat_visual()` — helper yang SAMA dipakai
+                # cabang kekurangan-klip di bawah. Dulu cabang ini sengaja tanpa kelas ("menunggu
+                # ketok", §8e); koreksi §8e-B 04-Agu sudah menyatakan itu keliru: `MODEL_UNAVAILABLE`
+                # dkk SUDAH anggota FAST_FAIL sejak 17/18-Jul, jadi membawa kelas yang perakit SUDAH
+                # hitung bukan keputusan produk baru. Terukur 12-Des: model dimatikan vendor, kelasnya
+                # dibuang → rem menunggu 3× & layar menyimpulkan "periksa kredit".
+                raise self._galat_visual(self._pesan_gagal_visual())
             # [2026-08-08] Klip SEBAGIAN = kerusakan yang selama ini lolos. Sampai hari ini pipeline
             # hanya memeriksa "NOL klip"; kekurangan sebagian diteruskan ke perender, yang menyusun
             # durasi dari JUMLAH klip → video lebih pendek dari narasi → cerita tenant terpotong,
@@ -489,11 +493,7 @@ class Pipeline:
             if _kurang:
                 # Kelas + asal ikut dibawa: rem darurat & layar membaca `error_class`, dan penanda
                 # asal menjaga agar galat kita tak pernah dilabeli milik penyedia tenant.
-                _kls = getattr(self.visual_assembler, "last_error_class", None)
-                raise VisualError(
-                    _kurang, step="visual",
-                    error_class=ErrorClass(_kls) if _kls in {e.value for e in ErrorClass} else ErrorClass.UNKNOWN,
-                    milik_kita=bool(getattr(self.visual_assembler, "last_milik_kita", False)))
+                raise self._galat_visual(_kurang)
             clip_count = len(clips)
             result["steps"]["visuals"] = {"status": "ok", "clips": clip_count}
             # [§8f 2026-08-05] Frame pertama gagal = video TETAP terbit tapi pembukanya lebih lemah.
@@ -957,6 +957,26 @@ class Pipeline:
             return (f"{_dasar} Penyebabnya ada di MesinViral, BUKAN di layanan AI Anda — "
                     f"keterangan teknis: {_s}")
         return f"{_dasar} Kegagalan terjadi di layanan AI Anda — keterangannya: {_s}"
+
+    def _galat_visual(self, pesan: str) -> "VisualError":
+        """Galat langkah VISUAL yang membawa KELAS + ASAL dari perakit — satu tempat untuk KEDUA
+        cabangnya (nol klip · kurang sebagian), supaya keduanya tak bisa berbeda diam-diam.
+
+        [12-Des] Cabang "nol klip" dulu SENGAJA tanpa kelas ("menunggu ketok", §8e). Koreksi §8e-B
+        04-Agu menyatakan itu keliru: kelas yang dipakai (`QUOTA_EXHAUSTED`/`ACCOUNT_BILLING`/
+        `MODEL_UNAVAILABLE`) SUDAH anggota `FAST_FAIL` sejak ketok owner 17/18/20-Jul, jadi
+        membawa kelas yang perakit SUDAH hitung bukan keputusan produk baru. Terukur 12-Des:
+        `gpt-image-1-mini` dimatikan OpenAI, kelasnya dibuang di titik ini ⇒ `error_class=unknown`
+        ⇒ rem menunggu 3× gagal pada sebab yang mustahil sembuh, dan layar menyimpulkan "periksa
+        kredit" untuk model yang sudah tiada.
+
+        Perilaku lama tetap dijaga: assembler tanpa kelas (mis. objek lama) → UNKNOWN, tanpa meledak.
+        """
+        _kls = getattr(self.visual_assembler, "last_error_class", None)
+        return VisualError(
+            pesan, step="visual",
+            error_class=ErrorClass(_kls) if _kls in {e.value for e in ErrorClass} else ErrorClass.UNKNOWN,
+            milik_kita=bool(getattr(self.visual_assembler, "last_milik_kita", False)))
 
     def _pesan_gagal_visual(self) -> str:
         """[ERROR-MGMT §8e] Pesan kegagalan visual yang MEMBAWA sebab nyata penyedia.

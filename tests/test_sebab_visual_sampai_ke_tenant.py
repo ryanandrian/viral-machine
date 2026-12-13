@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 
+from src.exceptions import ErrorClass
 from src.orchestrator.pipeline import Pipeline
 from src.production.visual_assembler import VisualAssembler
 
@@ -36,6 +37,11 @@ SAMPEL_FAL_403 = ('fal submit HTTP 403: {"detail":"User is locked. Reason: Exhau
 # worker.log 2026-07-29 11:32:40 — jalur GAMBAR (OpenAI), batas tagihan akun tercapai
 SAMPEL_BILLING_400 = ("Error code: 400 - {'error': {'message': 'Billing hard limit has been reached.', "
                       "'type': 'billing_limit_user_error', 'code': 'billing_hard_limit_reached'}}")
+# Model DIPENSIUNKAN vendor — worker.log 2026-12-12 06:11–06:44 (6 produksi RAD The Explorer),
+# sesudah OpenAI mematikan `gpt-image-1-mini` tanggal 1 Des 2026.
+SAMPEL_OPENAI_MODEL_MATI = (
+    "Error code: 400 - {'error': {'message': \"The model 'gpt-image-1-mini' does not exist.\", "
+    "'type': 'image_generation_user_error', 'param': 'model', 'code': 'invalid_value' }}")
 
 
 def _pipeline_dgn_sebab(sebab):
@@ -184,3 +190,33 @@ def test_atribut_kelas_tidak_bocor_antar_instance():
     a.last_error = SAMPEL_FAL_403
     assert b.last_error is None, "sebab bocor lintas instance lewat atribut kelas"
     assert VisualAssembler.last_error is None
+
+
+# ── 6. KELAS galat yang SUDAH dihitung perakit tak boleh dibuang di titik raise ──────────────
+# Lahir 12-Des: OpenAI mematikan `gpt-image-1-mini` (1 Des 2026) dan 6 produksi RAD gagal dengan
+# `error_class=unknown` padahal perakit SUDAH tahu kelasnya. Akibatnya terukur: rem menunggu 3×
+# gagal pada sebab yang mustahil sembuh, dan layar menyimpulkan "periksa kredit" untuk model yang
+# sudah tiada. Cabang "kekurangan sebagian" SUDAH membawa kelas (sejak 2026-08-08) — cabang
+# "nol klip" yang sama belum. Yang dijaga: dua cabang satu langkah berbicara SAMA.
+
+def test_cabang_nol_klip_membawa_kelas_dari_perakit(monkeypatch):
+    p = Pipeline.__new__(Pipeline)
+    va = VisualAssembler()
+    va.last_error = SAMPEL_OPENAI_MODEL_MATI
+    va.last_error_class = "model_unavailable"
+    p.visual_assembler = va
+    monkeypatch.setattr(Pipeline, "_pesan_gagal_visual", lambda self: "Visual assembly failed")
+    with pytest.raises(Exception) as ctx:
+        raise p._galat_visual("Visual assembly failed")   # cabang yang selama ini membuang kelas
+    e = ctx.value
+    assert getattr(e, "error_class", None) is ErrorClass.MODEL_UNAVAILABLE, (
+        f"kelas perakit dibuang di titik raise: {getattr(e, 'error_class', None)!r}")
+
+
+def test_cabang_nol_klip_tanpa_kelas_tetap_aman():
+    """Perilaku lama dijaga: assembler tanpa kelas (mis. objek lama) → UNKNOWN, bukan meledak."""
+    p = Pipeline.__new__(Pipeline)
+    p.visual_assembler = VisualAssembler()
+    with pytest.raises(Exception) as ctx:
+        raise p._galat_visual("Visual assembly failed")
+    assert getattr(ctx.value, "error_class", None) is ErrorClass.UNKNOWN

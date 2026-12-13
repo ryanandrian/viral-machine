@@ -40,6 +40,12 @@ SAMPEL_FAL_403 = ('fal submit HTTP 403: {"detail":"User is locked. Reason: Exhau
                   'Top up your balance at fal.ai/dashboard/billing."}')
 SAMPEL_OPENAI_BILLING = ("Error code: 400 - {'error': {'message': 'Billing hard limit has been reached.', "
                          "'type': 'billing_limit_user_error', 'code': 'billing_hard_limit_reached'}}")
+# Model DIPENSIUNKAN vendor — worker.log 2026-12-12 06:11–06:44 (6 produksi RAD The Explorer,
+# sesudah OpenAI mematikan `gpt-image-1-mini` tanggal 1 Des 2026). Sebabnya ber-`code: invalid_value`
+# tapi yang berbicara adalah KALIMATNYA ("The model 'X' does not exist") — bukan kode 400-nya.
+SAMPEL_OPENAI_MODEL_MATI = (
+    "Error code: 400 - {'error': {'message': \"The model 'gpt-image-1-mini' does not exist.\", "
+    "'type': 'image_generation_user_error', 'param': 'model', 'code': 'invalid_value' }}")
 
 
 class TestSampelProduksiTerpetakan(unittest.TestCase):
@@ -61,6 +67,40 @@ class TestSampelProduksiTerpetakan(unittest.TestCase):
         tenant terbakar lagi — dan itu harus jadi keputusan SADAR, bukan efek samping."""
         for k in (ErrorClass.QUOTA_EXHAUSTED, ErrorClass.ACCOUNT_BILLING):
             self.assertIn(k, FAST_FAIL, f"{k.value} bukan lagi fast-fail — rem kembali menunggu 3× gagal")
+
+
+class TestModelDipensiunkanVendor(unittest.TestCase):
+    """Model yang DIMATIKAN vendor = kelas yang sudah ada (`MODEL_UNAVAILABLE`), bukan penemuan baru.
+
+    Cacat yang dijaga (worker.log 12 Des 2026, 6 produksi RAD): OpenAI mematikan `gpt-image-1-mini`
+    dan menjawab `code: invalid_value` + *"The model 'X' does not exist"*. Karena `invalid_value`
+    tak termetakan, galat itu jatuh ke UNKNOWN ⇒ rem menunggu 3× gagal, dua percobaan tulis-ulang
+    prompt yang MUSTAHIL menolong tetap membakar jatah tenant, `failed_model` kosong sehingga
+    karantina katalog tak pernah belajar, dan layar berkata "periksa kredit" — salah alamat.
+    """
+
+    def test_model_mati_jadi_model_unavailable(self):
+        ec, _ = classify_visual_error(VisualError(SAMPEL_OPENAI_MODEL_MATI))
+        self.assertIs(ec, ErrorClass.MODEL_UNAVAILABLE,
+                      "model yang dipensiunkan vendor tak dikenali — rem menunggu 3×, jatah tenant "
+                      "terbakar untuk percobaan yang dijamin gagal")
+
+    def test_kelasnya_fast_fail(self):
+        """Inti dampaknya: rem SEJAK 1 kegagalan. Bila kelak dicabut dari FAST_FAIL, ini keputusan
+        SADAR, bukan efek samping."""
+        self.assertIn(ErrorClass.MODEL_UNAVAILABLE, FAST_FAIL)
+
+    def test_invalid_value_TANPA_model_tetap_unknown(self):
+        """Salah-petakan lebih berbahaya daripada tak memetakan: `invalid_value` juga dipakai untuk
+        parameter yang KITA kirim cacat. Hanya kalimat yang MENYEBUT MODEL yang boleh merem cepat."""
+        for pesan in (
+            "Error code: 400 - {'error': {'message': 'Invalid value for size.', 'code': 'invalid_value'}}",
+            "Error code: 400 - {'error': {'message': 'The model does not exist.', 'code': 'invalid_value'}}",
+        ):
+            ec, _ = classify_visual_error(VisualError(pesan))
+            self.assertIs(ec, ErrorClass.UNKNOWN,
+                          f"'{pesan[:50]}' salah dipetakan jadi {ec.value} — channel tenant direm "
+                          f"padahal permintaan KITA yang cacat")
 
 
 class TestYangRaguTETAP_UNKNOWN(unittest.TestCase):

@@ -1064,7 +1064,7 @@ tersimpan `error_class=unknown`, sehingga panel/notifikasi tidak memiliki makna 
   tidak memutus streak. Sukses produksi tetap memutus streak.
 
 **Penjaga:** `tests/test_503_gemini_bukan_tak_dikenal.py` (payload DB, aliran kelas/notifier, metadata
-run uji, dan identitas model; 17 uji + subtes). Tidak ada migrasi atau perubahan data historis.
+run uji, dan identitas model; uji regresi insiden + subtes). Tidak ada migrasi atau perubahan data historis.
 
 ## §9 KONTRAK TAMPILAN PER-KELAS (mengikat semua permukaan)
 
@@ -1383,6 +1383,32 @@ Bila salah satu bergeser tanpa yang lain, uji MERAH sebelum sempat menyesatkan s
 - dokumen tidak boleh memuat anchor `file:baris` (aturan §3 — nomor baris selalu basi)
 
 ## §11 CHANGELOG
+- **2026-12-12** — **MODEL YANG DIMATIKAN VENDOR akhirnya berkelas, dan kelas yang sudah dihitung
+  berhenti dibuang.** OpenAI mematikan `gpt-image-1-mini` 1-Des-2026; 6 produksi *RAD The Explorer*
+  gagal dengan `error_class=unknown` + `failed_model` NULL, jadi rem menunggu **3×** gagal pada sebab
+  yang mustahil sembuh, dan layar menyimpulkan *"periksa kredensial atau kredit AI"* — tenant yang
+  mengisi kredit **tak mengubah apa pun**. Tiga titik, semuanya jalur yang sudah ada:
+  **(a) registry** — pola SEMPIT lintas-vendor `the model '<x>' does not exist|no longer exists` →
+  `MODEL_UNAVAILABLE`. Sengaja **regex generik**, bukan penanda per-tabel: bentuk "model tak ada" itu
+  baku lintas vendor (OpenAI/Gemini/Groq), jadi vendor/mode baru otomatis terliput dan jumlah penanda
+  di tabel §4 **tidak berubah**. Sengaja **bukan** `code: invalid_value` — kode itu juga dipakai
+  parameter yang KITA kirim cacat; salah-petakan = channel tenant direm karena salah kita, dan itu
+  diuji dua arah (model-disebut → kelas; `invalid value` tanpa model → tetap `UNKNOWN`).
+  **(b) `pipeline._galat_visual()`** — helper BARU, satu tempat untuk **kedua** cabang langkah visual
+  (nol klip · kurang sebagian) yang sebelumnya berbeda diam-diam: cabang "nol klip" membuang kelas
+  yang perakit SUDAH hitung. Koreksi §8e-B (04-Agu) sudah menyatakan gerbang "menunggu ketok" itu
+  keliru — kelasnya SUDAH anggota `FAST_FAIL` sejak 17/18/20-Jul, jadi membawanya bukan keputusan
+  produk baru. Perilaku lama dijaga: assembler tanpa kelas → `UNKNOWN`, tanpa meledak.
+  **(c) layar** — `error_class` kini ikut `latestTestResult`, dan kartu gagal memakai `resepUntuk()`
+  yang **sudah ada** (§9) sebagai anjuran; `gpt-image-1-mini` berbunyi "ganti model", bukan "isi
+  kredit". Nol kalimat penyedia baru di layar.
+  **Bukti:** 5 uji (4 MERAH dulu di kode lama) · sabotase registry & helper keduanya tertangkap ·
+  **1575 uji hijau** · `tsc` FE lulus. **Batas jujur:** tahap ("Membuat visual") masih dari teks —
+  tak ada kolom step di baris uji; dan `failed_model` jalur visual BELUM diisi (lihat SISA_KERJA).
+  ⚠️ Satu uji MERAH di luar lingkup ini, sebabnya **data katalog**, bukan kode:
+  `test_kenop_mutu_gambar_tak_mengelabui` menuntut `default_params.supports_quality_tier` pada
+  `gpt-image-2.5-flare` yang ditambahkan admin 12-Des (model OpenAI menerima `quality`, jadi tak
+  diisi = tenant kehilangan tombol Hemat/Seimbang/Terbaik). Diisi dari panel, nol kode.
 - **2026-08-21** — **§9b Batch B: KATALOG BELAJAR + kegagalan KAMI berhenti menuduh tenant.**
   Migr `0205` (aditif): `ai_models.unavailable_since`/`unavailable_reason` + `production_runs.failed_model`.
   Modul **baru** `src/orchestrator/karantina_model.py` — karantina hanya dari **A + (B1|B2|B3)**,

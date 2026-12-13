@@ -1429,6 +1429,44 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
 ---
 
 ### Changelog
+- **2026-12-12 — 🪦 MODEL DIMATIKAN VENDOR: kelas galat + anjuran layar ditutup (owner: "jangan bikin alur baru").**
+  **Pemicu:** owner melaporkan uji produksi channel *RAD The Explorer* gagal berulang dengan pesan
+  *"periksa kredensial atau kredit AI untuk OpenAI GPT — gpt-image-1-mini"*, setelah ia menambah kredit.
+  **Sebab sebenarnya BUKAN kredit:** OpenAI mematikan `gpt-image-1-mini` **1 Des 2026**
+  (halaman deprecations resmi; pengganti `gpt-image-2.6-*`). Log worker 12-Des 06:11–06:44: 6 produksi,
+  semuanya `The model 'gpt-image-1-mini' does not exist` — ditolak SEBELUM tagihan dilihat.
+  **Keadaan terukur:** 4 dari 17 channel menunjuk model mati; `gpt-image-1` (mati 23-Okt) masih menyala
+  di katalog; `error_class=unknown` & `failed_model` NULL padahal perakit SUDAH menghitung kelasnya.
+  **DIPERBAIKI (3 titik, semua jalur yang sudah ada — nol tab/tombol/pintu baru):** (a) registry:
+  pola sempit lintas-vendor `the model '<x>' does not exist|no longer exists` → `MODEL_UNAVAILABLE`
+  (bukan `invalid_value`: kode itu juga milik permintaan KITA yang cacat); (b) `pipeline._galat_visual()`
+  — satu helper untuk KEDUA cabang langkah visual, yang sebelumnya berbeda diam-diam; (c) layar uji
+  memakai `resepUntuk()` (§9) sebagai anjuran, jadi berbunyi **"ganti model"**, bukan "isi kredit".
+  **Bukti:** 5 uji (4 MERAH dulu) · 2 sabotase tertangkap · **1575 uji hijau** · `tsc` lulus.
+  **✅ DIPULIHKAN OWNER lewat PANEL ADMIN (bukan jalur belakang):** model `gpt-image-2.5-flare`
+  ditambahkan, Uji **LULUS 07:27**, RAD pindah ke model itu, rem lepas — produksi jalan lagi.
+
+  **⏳ DUA SISA TERBUKA (sah, belum dikerjakan — bukan terlupa):**
+  1. **`failed_model` jalur visual masih NULL.** `production_runs.failed_model` hanya terisi bila galat
+     membawa `model=`; jalur visual tak pernah mengisinya, sehingga **karantina katalog** (satu-satunya
+     bukti model-mati yang gratis — bukti-silang antar-tenant; owner menolak pembuktian berbayar 21-Agu)
+     buta untuk gambar. **Rancangan yang saya tarik 12-Des:** menambah `last_error_model` di assembler +
+     atribut baru — dinilai owner berisiko "alur baru". Menunggu ketokan; nol kode ditulis.
+  2. **PANEL: model yang dipakai channel TIDAK BISA DISUNTING SAMA SEKALI — DIPERBAIKI 12-Des.**
+     Owner mencoba mengisi `supports_quality_tier` dan ditolak *"Tidak bisa diubah: model ini masih
+     dipakai 1 channel (RAD The Explorer)"*. Sebabnya: formulir sunting mengirim SELURUH kolom —
+     termasuk `provider_key`/`component`/`model_id` yang admin TAK sentuh — sehingga pagar server
+     (yang benar) melihat "identitas berubah" pada setiap penyimpanan ⇒ **kunci tanpa jalur buka**
+     (§10e-2) untuk SELURUH model yang sedang dipakai, bukan cuma yang ini. Kini formulir mengirim
+     HANYA kolom yang benar-benar berubah (`awal` dibandingkan saat formulir dibuka); pagar server
+     **tidak disentuh** dan tetap menolak perubahan identitas yang sungguh berubah. Dijaga
+     `tests/test_desain_id_vendor_ditaati.py` (2 uji, 1 MERAH dulu, sabotase tertangkap).
+  3. **`gpt-image-2.5-flare` belum menyatakan `default_params.supports_quality_tier`** ⇒ uji
+     `test_kenop_mutu_gambar_tak_mengelabui` MERAH dan tenant kehilangan tombol Hemat/Seimbang/Terbaik
+     padahal model OpenAI MENERIMA `quality`. **Perbaikan = isi `default_params` dari panel (nol kode).**
+     ⚠️ Jangan disamakan dengan `gpt-image-1-mini` yang `size`-nya `1024x1536` dan `quality`-nya ternyata
+     diabaikan transport (transport hanya mengirim `quality` bila `platform == "openai"` — sudah benar);
+     yang perlu dipastikan hanyalah bahwa model 2.5 ini benar-benar memakai `quality` itu.
 - **2026-09-11 — 🌐 [B36] 15 PESAN SESAAT KE TENANT MASIH SATU BAHASA — DITUTUP LEWAT JALUR YANG SUDAH ADA (pertanyaan owner).**
   **Pemicu:** owner bertanya *"apakah hanya pesan ini yang belum dwibahasa, atau banyak lagi?"* Diukur: label &
   tulisan TETAP di layar **bersih** (dijaga `test_dwibahasa_fe_tak_pincang`), tapi **pesan sesaat** —
@@ -1570,15 +1608,24 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
     `now - terakhir >= max(30, get_int("producer_stock_interval_sec", 300))`.
   - ✅ **T3** Metadata FE `CFG_META` lengkap: label + `desc` + `hint` **dwibahasa**, satuan `U_DETIK`, grup `G_ENGINE` (Performa Mesin Tren). `hint` menegaskan dua hal yang paling mudah disalahpahami: antrean uji tenant tak terpengaruh, dan nilai 0 akan melumpuhkan server.
   - ✅ **T4** `tests/test_irama_producer_hemat_kuota.py` (7 uji) **6 MERAH dulu** (1 hijau = antrean uji memang sudah benar, tak disentuh) · **4 sabotase merah**: irama disatukan lagi · pagar nilai 0 dicabut · **antrean uji ikut diperlambat (RANJAU 1)** · label panel dicabut. **Satu uji palsu buatan sendiri tertangkap**: jangkar memakai `strip().startswith(...)` ⇒ tetap merah walau kode sudah benar, sebab `strip()` membuang indentasi yang justru jadi buktinya; jangkar dikokohkan ke **indentasi bersarang + syarat waktu**.
-  - 🟡 **T5** Verifikasi **sebagian**: `tsc` bersih · lint **2 sebelum = 2 sesudah** · uji B33+B34 **19 hijau**. ⚠️ **Uji penuh: 1505 hijau, 13 gagal + 12 error — SELURUHNYA karena blokir 402** (galat harfiah `exceed_egress_quota`; ke-9 berkas yang gagal semuanya membaca lewat REST). **Bukan regresi** — sebelum blokir suite ini 1523 hijau. Wajib diulang sesudah blokir dicabut. ✅ **TERPASANG 2026-09-11** — BE `13:31` (`OK mv-worker=active mv-webhook=active health=200`) + FE `13:33` (`OK situs=200`), commit `78b9709`. **Dibuktikan di server:** kode produksi memuat `max(30, get_int("producer_stock_interval_sec", 300))` dan bundel layar memuat label **dua bahasa** ("Jeda Pemeriksaan Stok Video" / "Video Stock Check Interval"); ketiga layanan `active`. *(Catatan operasional: `git push` pertama MACET 8 menit tanpa kemajuan — SSH GitHub sehat & hanya 3,3 MB; dihentikan lalu diulang dengan batas waktu ⇒ berhasil. Gangguan jaringan sesaat, bukan kegagalan deploy.)* **Sisa:** ~~asli:
-    **pantau dasbor egress 2–3 hari** · REALISASI ditutup.
+  - 🟡 **T5** Verifikasi **sebagian**: `tsc` bersih · lint **2 sebelum = 2 sesudah** · uji B33+B34 **19 hijau**. ⚠️ **Uji penuh: 1505 hijau, 13 gagal + 12 error — SELURUHNYA karena blokir 402** (galat harfiah `exceed_egress_quota`; ke-9 berkas yang gagal semuanya membaca lewat REST). **Bukan regresi** — sebelum blokir suite ini 1523 hijau. Wajib diulang sesudah blokir dicabut. ✅ **TERPASANG 2026-09-11** — BE `13:31` (`OK mv-worker=active mv-webhook=active health=200`) + FE `13:33` (`OK situs=200`), commit `78b9709`. **Dibuktikan di server:** kode produksi memuat `max(30, get_int("producer_stock_interval_sec", 300))` dan bundel layar memuat label **dua bahasa** ("Jeda Pemeriksaan Stok Video" / "Video Stock Check Interval"); ketiga layanan `active`. *(Catatan operasional: `git push` pertama MACET 8 menit tanpa kemajuan — SSH GitHub sehat & hanya 3,3 MB; dihentikan lalu diulang dengan batas waktu ⇒ berhasil. Gangguan jaringan sesaat, bukan kegagalan deploy.)* **Sisa:** hasil pantauan egress pasca-deploy belum ditemukan; verifikasi aktual sebelum downgrade (lihat keputusan di bawah).
 
-  **PEMULIHAN HARI INI (keputusan owner, BUKAN pekerjaan saya):** di **paket gratis spend cap = $0 dan TAK BISA
-  dilepas** (sumber: Supabase Docs cost-control) ⇒ hanya 2 jalan: **(a)** upgrade Pro **$25** (include 250 GB
-  egress) lalu **turun lagi ke gratis** setelah perbaikan terbukti — biaya **sekali**, bukan langganan; atau
-  **(b)** tunggu reset ±18-Sep (**±7 hari seluruh tenant tak produksi**). Owner menyatakan pemasukan MesinViral
-  masih puluhan ribu rupiah/bulan ⇒ $25 berat. **Perbaikan ini TIDAK memulihkan blokir hari ini** — ia mencegah
-  terulang bulan depan.
+  **PEMULIHAN BLOKIR — DIKONFIRMASI OWNER:** Supabase diblokir 11-Sep; owner meng-upgrade ke Pro pada
+  **13-Sep-2026**, sehingga blokir dicabut. Berdasarkan kesepakatan, owner akan downgrade kembali
+  sebelum **13-Okt-2026** agar tidak terkena charge Pro berikutnya. Upgrade adalah jembatan pemulihan,
+  bukan bukti bahwa egress sudah turun; dan bukan izin bagi Claude untuk mengubah paket/tagihan.
+
+  **STATUS PEMANTAUAN / KEPUTUSAN DOWNGRADE:** source mencatat tugas pantau dasbor 2–3 hari pasca-deploy,
+  tetapi hasil pemantauan historis itu belum ditemukan dalam repo/memory yang diperiksa. Pada 5-Okt,
+  saya memeriksa hanya konfigurasi/runtime yang dapat dibuktikan: `app_config.producer_stock_interval_sec`
+  masih **300** (`updated_at=2026-09-11T05:41:01Z`), dan kode worker VPS memuat `max(30, get_int(..., 300))`.
+  Ini membuktikan setelan hemat masih aktif — **bukan** angka pemakaian egress sesudah perbaikan.
+  Tanpa angka egress aktual untuk siklus tagih berjalan, belum ada bukti cukup untuk menyatakan downgrade
+  aman atau untuk memastikan beban muat kuota gratis 5 GB. Keputusan praktis: **jangan downgrade hanya
+  berdasarkan perkiraan 1,5–3 GB/bulan**; pastikan angka aktual di Usage/Organization → Egress di dashboard
+  Supabase, termasuk periode tagih yang berakhir 13-Okt dan pemakaian berjalan/proyeksi. Owner yang
+  memegang dashboard harus melakukan downgrade sendiri sebelum tanggal tagih; Claude tidak mengubah paket.
+
   🔒 **PINDAH KE VPS SENDIRI — DITUNDA (analisis owner 11-Sep):** VPS **2 core / RAM 3,8 GB** sudah dipakai
   mesin render + situs; Supabase self-host realistis butuh **4+ GB** ⇒ perlu VPS kedua (biaya sering mirip $25).
   Dan bila pemborosan ini tak diperbaiki, **masalahnya ikut pindah** — di VPS owner yang menanggung bandwidth.

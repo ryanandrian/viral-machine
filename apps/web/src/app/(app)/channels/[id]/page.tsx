@@ -15,7 +15,7 @@ import { InsightsView, type Insights, type LearnedWeights } from "@/components/i
 import { LearningCurveCard } from "@/components/learning-curve-card";
 import RunsTable from "@/components/runs-table";
 import TestNichePanel, { type TestInfo } from "@/components/test-niche-panel";
-import PemulihanChannel from "@/components/pemulihan-channel";
+import PemulihanChannel, { resepUntuk } from "@/components/pemulihan-channel";
 import "./channel-detail.css";
 
 // D3 Channel Detail — Phase 9.3 (wired Supabase v2, anon + RLS).
@@ -508,6 +508,8 @@ export default function ChannelDetailPage() {
   }
 
   function failStageInfo(test: TestInfo): { stage: string; model: string | null } {
+    // Tahap = slot MANA yang gagal. Datanya hanya ada di teks galat (tak ada kolom step di baris
+    // uji), jadi tetap dari teks — tapi kalimat ANJURANNYA dibaca dari kelas galat (lihat bawah).
     const msg = ((test.run?.error_message as string) || test.error || "").toLowerCase();
     if (/tts|suara|voice|eleven|audio/.test(msg))
       return { stage: "Membuat suara (TTS)", model: `${provMap[ttsProv]?.name ?? ttsProv}${ttsModel ? ` — ${ttsModel}` : ""}` };
@@ -517,6 +519,11 @@ export default function ChannelDetailPage() {
       return { stage: "Membuat naskah (LLM)", model: `${provMap[llmProv]?.name ?? llmProv}${llmModel ? ` — ${llmModel}` : ""}` };
     return { stage: "produksi", model: null };
   }
+  // [12-Des] ANJURAN mengikuti KELAS galat (§9 SSOT), bukan disimpulkan dari ada-tidaknya nama model.
+  // Dulu SEMUA kegagalan berbunyi "periksa kredensial atau kredit AI" — termasuk saat OpenAI
+  // MEMATIKAN modelnya (`gpt-image-1-mini`, 1 Des 2026), dan tenant yang mengisi ulang kredit
+  // tak mengubah apa pun. Anjuran per-kelas SUDAH ada (`components/pemulihan-channel.tsx`
+  // `resepUntuk`), jadi tak ada kalimat baru di sini: kelas yang menambah pesan otomatis.
   // Siklus hidup hasil uji (SATU predikat utk kartu + ringkasan badge/skor/tanggal — Tutup = SEMUA hilang):
   // ditutup tenant (per-test.id) ATAU usang > TTL → panel kembali tenang (hanya tombol uji).
   function isResultHidden(test: TestInfo): boolean {
@@ -549,11 +556,24 @@ export default function ChannelDetailPage() {
     }
     if (test.status === "failed") {
       const f = failStageInfo(test);
+      // [12-Des] Anjuran per-KELAS (§9), bukan tebakan "kredensial atau kredit" untuk semua sebab.
+      // `model_unavailable` → "ganti model" (tak ada kredit yang bisa memperbaikinya).
+      const kelas = (test.run?.error_class as string | null) || null;
+      const resep = kelas ? resepUntuk(kelas) : null;
+      // `aksi` hanya ditawarkan bila id channel sudah termuat (halaman masih memuat → tak ada tautan
+      // menggantung). Dipanggil SEKALI, bukan tiga kali.
+      const aksi = ch?.id ? resep?.aksi?.(ch.id) ?? null : null;
       return (
         <div style={{ ...s, padding: ".6rem .75rem", borderRadius: "var(--r-md)", background: "var(--warning-soft, #fdf0e3)", color: "var(--text-primary)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}><span style={{ fontWeight: 600 }}>⚠ <Bi id={`Mohon maaf, uji belum berhasil pada tahap: ${f.stage}.`} en={`Sorry, the test did not succeed at stage: ${f.stage}.`} /></span>{closeBtn}</div>
           <div style={{ marginTop: ".35rem" }}>
-            {f.model
+            {kelas && resep
+              ? <>
+                  <Bi id={`${resep.judul_id}.`} en={`${resep.judul_en}.`} />{" "}
+                  <Bi id={resep.jelas_id} en={resep.jelas_en} />
+                  {aksi && <a href={aksi.href} style={{ marginLeft: ".4rem" }}><Bi id={aksi.label_id} en={aksi.label_en} /></a>}
+                </>
+              : f.model
               ? <Bi id={`Mohon periksa kembali kredensial atau kredit AI untuk ${f.model}, lalu silakan lakukan uji kembali.`} en={`Please re-check the AI credential or credit for ${f.model}, then kindly run the test again.`} />
               : <Bi id="Mohon periksa kembali kredensial atau kredit AI Anda, lalu silakan lakukan uji kembali." en="Please re-check your AI credential or credit, then kindly run the test again." />}
           </div>

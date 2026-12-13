@@ -525,7 +525,7 @@ export default function AdminCatalogPage() {
   }
 
   // ── Editor baris GENERIK (kesetaraan ✎ semua tab; owner 2026-07-06) — reuse peta ADD_FIELDS ──
-  const [rowEdit, setRowEdit] = useState<{ mapKey: string; values: Record<string, string> } | null>(null);
+  const [rowEdit, setRowEdit] = useState<{ mapKey: string; values: Record<string, string>; awal: Record<string, string> } | null>(null);
   const openRowEdit = (mapKey: string, row: Record<string, unknown>) => {
     const def = ADD_FIELDS[mapKey]; if (!def) return;
     const values: Record<string, string> = {};
@@ -534,13 +534,28 @@ export default function AdminCatalogPage() {
       values[k] = v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
     }
     setFormErr(null);
-    setRowEdit({ mapKey, values });
+    // `awal` = nilai SAAT FORMULIR DIBUKA, untuk membandingkan apa yang benar-benar diubah admin.
+    setRowEdit({ mapKey, values, awal: { ...values } });
   };
   async function saveRowEdit() {
     if (!rowEdit) return;
     const def = ADD_FIELDS[rowEdit.mapKey]; const pk = PK_OF[rowEdit.mapKey];
+    // [12-Des] KIRIM HANYA KOLOM YANG BERUBAH. Sebelumnya SELURUH kolom formulir dikirim apa
+    // adanya — termasuk `provider_key`, `component`, `model_id` meski admin tak menyentuhnya. Pagar
+    // server ("identitas terkunci selama model dipakai") lalu menolak SETIAP suntingan model yang
+    // sedang dipakai channel: mengisi satu parameter pun berbunyi *"Tidak bisa diubah: model ini
+    // masih dipakai 1 channel"*. Itu **kunci tanpa jalur buka** — persis yang dilarang §10e-2.
+    // Terukur 12-Des: `supports_quality_tier` pada `gpt-image-2.5-flare` tak bisa disimpan owner.
+    // Pagar server TIDAK disentuh; ia tetap menolak perubahan identitas yang SUNGGUH berubah.
     const patch: Record<string, unknown> = {};
-    for (const [k] of def.fields) if (k !== pk) patch[k] = rowEdit.values[k] === "" ? null : rowEdit.values[k];
+    for (const [k] of def.fields) {
+      if (k === pk) continue;
+      const baru = rowEdit.values[k] === "" ? null : rowEdit.values[k];
+      const lamaV = rowEdit.awal[k];
+      const lama = lamaV == null || lamaV === "" ? null : lamaV;
+      if (baru !== lama) patch[k] = baru;
+    }
+    if (Object.keys(patch).length === 0) { setToast(<Bi id="Tidak ada perubahan" en="Nothing changed" />); setRowEdit(null); return; }
     setFormErr(null);
     const r = await fetch("/api/admin/catalog", { method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table: def.table, key: rowEdit.values[pk], patch }) });

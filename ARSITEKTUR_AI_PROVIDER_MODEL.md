@@ -849,8 +849,26 @@ MesinViral membayar AI-nya sendiri (bukan BYOK), atau vendor mulai menerbitkan e
   **belum jadi aturan yang ditegakkan mesin** (janji §8 "Model aktif = pasti jalan" bersandar pada
   disiplin admin).
 
-### 9.2 Prasyarat per kolom — dan akibat NYATA bila salah
+### 9.1b MODEL DIPENSIUNKAN VENDOR — prosedur admin, bukan insiden
 
+Vendor mematikan model kapan saja (OpenAI mematikan `gpt-image-1-mini` **1-Des-2026**: 6 produksi
+RAD gagal, `The model 'gpt-image-1-mini' does not exist` — ditolak SEBELUM tagihan dilihat, jadi
+**menambah kredit tidak menolong**). Semua langkah lewat panel, urut, nol suntingan DB:
+
+1. **Tambah pengganti** — tab AI Models → `＋ Model` dari baris provider. Lahir nonaktif; isi
+   `model_id` dari dokumen vendor dan **`default_params` yang lengkap** (mis. `supports_quality_tier`
+   bila model menerima `quality` — kosong = tenant kehilangan tombol mutu, dijaga uji).
+2. **Uji** (1 gambar, berbayar). Gagal → **jangan** dinyalakan; layar menyebut sebabnya apa adanya.
+3. **Nyalakan** saklar model baru.
+4. **Matikan model yang mati** — saklar lama. Layar menyebut channel aktif yang terdampak lebih dulu.
+5. **Channel: tenant yang memilih** — Pengaturan Channel → slot visual. Model lama tampil terkunci
+   *"tidak lagi tersedia"*; tenant memilih pengganti lalu **Jalankan uji** (uji berhasil = satu-satunya
+   yang memutus rem).
+
+⚠️ Panel **belum** punya jalur memperbaiki channel tenant (hanya Test Lab admin) — menyunting
+`channels` langsung di DB = jalur belakang, dan tak meninggalkan jejak di `admin_audit`.
+
+### 9.2 Prasyarat per kolom — dan akibat NYATA bila salah
 | Kolom | Aturan | Akibat bila salah/kosong |
 |---|---|---|
 | `ai_providers.adapter` | ∈ `catalog_valid_values` — **dropdown**, mustahil salah ketik | protokol tak dikenal = **butuh pekerjaan KODE** |
