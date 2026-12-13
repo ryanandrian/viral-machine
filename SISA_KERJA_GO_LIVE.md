@@ -1429,6 +1429,24 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
 ---
 
 ### Changelog
+- **2026-12-13 (2) — 🚦 GALAT PENYEDIA BERHENTI MEMICU TULIS-ULANG PROMPT (temuan dari data nyata).**
+  Penyisiran 30 hari atas `production_runs` (nol tebakan) menemukan cacat yang **lebih mahal** dari
+  yang dilaporkan: 6 kegagalan **Gemini 429** pada *Dakwah 1 Umat* & *JaydenSaverio* (12-Des) —
+  dan mesin memanggil **tulis-ulang prompt 2× per adegan** untuk sebab yang mustahil ditolong
+  kalimat. Terukur dengan reproduksi: 3 adegan ⇒ 6 panggilan tulis-ulang sia-sia, membakar jatah
+  LLM tenant DAN menunda sebab sebenarnya.
+  **Sebabnya:** cabang tulis-ulang hanya dilewati untuk `FAST_FAIL`; kelas `RATE_LIMIT` /
+  `TRANSIENT` (`SELF_HEALING`) tetap masuk jalur yang sama. **Perbaikannya MENGGUNAKAN pembeda yang
+  SUDAH ADA** (`FAST_FAIL | SELF_HEALING` di `src/exceptions.py`) — nol daftar baru, kelas baru
+  besok otomatis ikut benar. `UNKNOWN` sengaja TETAP menulis ulang (bisa jadi penyaring ISI yang
+  menolak, dan di situ menulis ulang memang menolong).
+  **Bukti:** 3 uji baru di `tests/test_kelas_error_visual.py` (2 MERAH dulu; uji "UNKNOWN tetap
+  menulis ulang" hijau sejak awal sebagai penjaga perilaku lama), sabotase tertangkap, **1589 uji
+  hijau**. Kelas kini sampai ke hilir: `_galat_visual()` menyimpan `rate_limit`, bukan `unknown`.
+  **Sisir 35 kegagalan berkelas salah (Jun–Nov):** semuanya SEJARAH — nol yang masih berlangsung.
+  Kegagalan Nov–Des hanya 12: 6 model-mati (ditutup commit `e4d7a10`) + 6 429 (ditutup commit ini).
+  ⚠️ **Yang TIDAK ditutup dan tidak boleh disamarkan:** volume produksi turun (Agu 228 run ·
+  Sep 193 · Okt 123 · Nov **0** · Des 16). Itu bukan bug mesin — perlu keputusan bisnis owner.
 - **2026-12-13 — 🖼️ GAMBAR BERHENTI DITARIK MASUK BINGKAI (dilaporkan owner: "merusak penampakan").**
   **Cacatnya terukur, bukan kesan:** mesin menyiapkan gambar dengan `scale=8000:-1` lalu `zoompan`
   MEREKATKANNYA ke 1080x1920. Untuk gambar yang rasionya bukan 9:16, perekatan itu mengubah skala

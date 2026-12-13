@@ -162,3 +162,87 @@ class TestAdapterMeneruskanKelasnya(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ── 5. GALAT PENYEDIA TIDAK BOLEH MEMICU TULIS-ULANG PROMPT ────────────────────────────────────
+# Lahir 13-Des dari data nyata: 6 kegagalan Gemini 429 (Dakwah 1 Umat & JaydenSaverio, 12-Des)
+# berkelas `unknown`, dan mesin memanggil tulis-ulang prompt 2x per adegan padahal jatah penyedia
+# sudah habis. Menulis ulang kalimat TIDAK BISA memulihkan jatah/kunci/jaringan — ia hanya
+# membakar jatah LLM tenant dan menunda pesan yang benar.
+#
+# Pembeda yang dipakai SUDAH ADA di `src/exceptions.py` dan tak perlu daftar baru:
+#   FAST_FAIL     = mustahil sembuh dengan diulang   (tagihan · jatah · kunci · model)
+#   SELF_HEALING  = pulih sendiri, tapi tidak dalam detik ini (laju · gangguan sesaat)
+# Keduanya berarti: yang bermasalah keadaan AKUN/PENYEDIA, bukan isi prompt. Hanya UNKNOWN yang
+# tetap menulis ulang (perilaku lama: "yang ragu → aman").
+
+import asyncio  # noqa: E402
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from src.exceptions import SELF_HEALING  # noqa: E402
+
+
+class _PenyediaPalsu:
+    """AIImageProvider tanpa __init__ — cukup atribut yang disentuh `fetch_clips`."""
+
+    def __init__(self, galat, hitung):
+        from src.providers.visual.ai_image import AIImageProvider
+        self.p = AIImageProvider.__new__(AIImageProvider)
+        p = self.p
+        p.ai_model = "gemini-2.5-flash-image"
+        p.scene_errors, p.scene_failures = [], []
+        p.llm_library = p.llm_provider = p.llm_model_flat = p.llm_api_key = ""
+        p.llm_models, p.niche_visual_style, p.niche = {}, {}, ""
+
+        async def gagal(*a, **k):
+            hitung["gambar"] += 1
+            raise galat
+
+        async def tulis_ulang(**k):
+            hitung["tulis_ulang"] += 1
+            raise RuntimeError("tulis-ulang dipanggil")
+
+        p._generate_image = gagal
+        p._build_image_prompt = lambda kw: ("prompt", "neg")
+        p._ai_rewrite_on_rejection = tulis_ulang
+
+    def jalankan(self, jumlah_adegan=1):
+        return asyncio.run(self.p.fetch_clips(
+            ["kata"] * jumlah_adegan, jumlah_adegan,
+            Path(tempfile.mkdtemp()), clip_durations=[1.0] * jumlah_adegan, beat_roles=[]))
+
+
+class TestGalatPenyediaTakMemicuTulisUlang(unittest.TestCase):
+
+    def test_jatah_habis_tidak_menulis_ulang_prompt(self):
+        """Sampel nyata 12-Des: `Gemini image HTTP 429` — jatah harian habis."""
+        hitung = {"gambar": 0, "tulis_ulang": 0}
+        galat = VisualError("Gemini image HTTP 429: You exceeded your current quota",
+                            error_class=ErrorClass.RATE_LIMIT)
+        _PenyediaPalsu(galat, hitung).jalankan(jumlah_adegan=3)
+        self.assertEqual(hitung["tulis_ulang"], 0,
+                         "menulis ulang prompt dipanggil untuk jatah yang habis — mustahil menolong, "
+                         "dan tiap panggilan membakar jatah LLM tenant")
+        self.assertEqual(hitung["gambar"], 3,
+                         f"gambar dicoba {hitung['gambar']}x untuk 3 adegan — seharusnya SEKALI per "
+                         f"adegan saat penyedia sedang menolak (mengulang membakar jatah)")
+
+    def test_setiap_kelas_yang_bukan_unknown_tidak_menulis_ulang(self):
+        """Berlaku untuk SEMUA kelas yang sudah dikenal, bukan satu kasus: kelas baru besok otomatis
+        ikut benar tanpa menyentuh uji ini."""
+        for kelas in (ErrorClass.ACCOUNT_BILLING, ErrorClass.QUOTA_EXHAUSTED, ErrorClass.AUTH_INVALID,
+                      ErrorClass.MODEL_UNAVAILABLE, ErrorClass.RATE_LIMIT, ErrorClass.TRANSIENT):
+            self.assertIn(kelas, FAST_FAIL | SELF_HEALING,
+                          f"{kelas.value} tak masuk salah satu himpunan — pembeda ini tak berlaku")
+            hitung = {"gambar": 0, "tulis_ulang": 0}
+            _PenyediaPalsu(VisualError("gagal", error_class=kelas), hitung).jalankan()
+            self.assertEqual(hitung["tulis_ulang"], 0, f"{kelas.value} memicu tulis-ulang prompt")
+
+    def test_kelas_tak_dikenal_TETAP_menulis_ulang(self):
+        """Perilaku lama dijaga: yang RAGU (UNKNOWN) boleh ditulis ulang — bisa jadi promptnya yang
+        ditolak penyaring isi, dan menulis ulang memang menolong di situ."""
+        hitung = {"gambar": 0, "tulis_ulang": 0}
+        _PenyediaPalsu(VisualError("ditolak penyaring isi"), hitung).jalankan()
+        self.assertGreater(hitung["tulis_ulang"], 0,
+                           "UNKNOWN berhenti menulis ulang — penolakan penyaring isi tak akan pulih")

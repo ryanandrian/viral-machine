@@ -18,7 +18,7 @@ from src.providers.visual.base import (
     VisualProvider, VideoClip, VisualError, classify_visual_error,
     classify_cloudflare_error, classify_gemini_error,
 )
-from src.exceptions import FAST_FAIL, ErrorClass
+from src.exceptions import FAST_FAIL, SELF_HEALING, ErrorClass
 
 
 def _json_aman(resp):
@@ -36,6 +36,21 @@ def _json_aman(resp):
 # (`src/exceptions.py`) — disalin sebagai nilai string persis seperti `producer._FAST_FAIL_VALUES`,
 # supaya tak ada daftar kedua yang bisa bergeser diam-diam.
 _FAST_FAIL_VALUES = frozenset(ec.value for ec in FAST_FAIL)
+
+# [13-Des] KELAS YANG TIDAK MUNGKIN DITOLONG OLEH TULIS-ULANG PROMPT.
+#
+# CACAT YANG DIPERBAIKI (data nyata 12-Des: 6 kegagalan Gemini 429 pada Dakwah 1 Umat &
+# JaydenSaverio): galat penyedia non-fast-fail jatuh ke jalur tulis-ulang prompt — DUA kali per
+# adegan. Menulis ulang kalimat mustahil memulihkan jatah yang habis, kunci yang ditolak, atau
+# jaringan yang putus; ia hanya membakar jatah LLM tenant dan MENUNDA sebab sebenarnya.
+#
+# Pembedanya SUDAH ADA di `src/exceptions.py`, tak perlu daftar baru:
+#   FAST_FAIL    (tagihan · jatah · kunci · model)  → sembuh hanya dengan tindakan tenant
+#   SELF_HEALING (laju · gangguan sesaat)           → pulih sendiri, tapi tidak dalam detik ini
+# Keduanya berarti: yang bermasalah KEADAAN AKUN/PENYEDIA, bukan isi prompt.
+# Yang tetap menulis ulang = UNKNOWN saja ("yang ragu → aman": bisa jadi penyaring ISI yang
+# menolak, dan di situ menulis ulang memang menolong). Kelas baru besok otomatis ikut benar.
+_TANPA_TULIS_ULANG_VALUES = frozenset(ec.value for ec in (FAST_FAIL | SELF_HEALING))
 
 
 # Katalog model image = DB (ai_models, component='image') — admin-managed via migration/DB.
@@ -198,10 +213,12 @@ class AIImageProvider(VisualProvider):
                 # "Durasi kependekan" ⇒ tenant menyalahkan MesinViral untuk kesalahan akun sendiri.
                 _kelas = getattr(e, "error_class", None)
                 _kelas_str = str(getattr(_kelas, "value", _kelas) or "")
-                if _kelas_str in _FAST_FAIL_VALUES:
-                    # Kredit/tagihan/kunci/model: menulis ulang prompt MUSTAHIL menolong, dan tiap
-                    # percobaan membakar sisa jatah tenant. Aturan sama sudah berlaku di jalur
-                    # penulis naskah (`_RETRY_OK`) — di sini hanya diikuti, bukan dibuat baru.
+                if _kelas_str in _TANPA_TULIS_ULANG_VALUES:
+                    # Kredit/tagihan/kunci/model (FAST_FAIL) DAN jatah/laju/gangguan sesaat
+                    # (SELF_HEALING): menulis ulang prompt MUSTAHIL menolong, dan tiap percobaan
+                    # membakar sisa jatah tenant. [13-Des] Sebelumnya hanya FAST_FAIL yang dilewati,
+                    # sehingga 429/TRANSIENT tetap menulis ulang 2× per adegan — terukur 6 kejadian
+                    # nyata 12-Des. Aturan sama sudah berlaku di jalur penulis naskah (`_RETRY_OK`).
                     logger.error(f"[AIImage] Scene {i+1} GAGAL ({_kelas_str}) — 2 percobaan berikutnya "
                                  f"DILEWATI (mengulang tak mungkin menolong & membakar jatah tenant). "
                                  f"Sebab: {e}")
