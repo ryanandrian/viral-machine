@@ -181,6 +181,26 @@ class Pipeline:
                         step="validation",
                     )
 
+            # ── STEP 0b: Instrumen siap (DB readiness + validate-early cache) ─────────
+            # Satu gerbang untuk stok otomatis, uji tenant, admin test — SEBELUM tren/naskah tagihan.
+            _cid = getattr(tenant_config, "channel_id", None)
+            if _cid:
+                from supabase import create_client
+                import os as _os
+                _sb = create_client(_os.getenv("SUPABASE_URL"), _os.getenv("SUPABASE_KEY"))
+                from src.orchestrator.readiness import (
+                    gerbang_instrument_sebelum_produksi,
+                    muat_baris_channel,
+                )
+                _ch = muat_baris_channel(_sb, str(_cid))
+                if _ch:
+                    gerbang_instrument_sebelum_produksi(
+                        _sb,
+                        _ch,
+                        tenant_config=tenant_config,
+                        run_kind=getattr(tenant_config, "run_kind", "") or "",
+                    )
+
             # ── STEP 1: Trend Scan ──────────────────────────────────
             logger.info("STEP 1/7 | Scanning trends...")
             signals = self.trend_radar.scan(

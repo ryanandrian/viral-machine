@@ -1429,6 +1429,11 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
 ---
 
 ### Changelog
+- **2026-12-18 — 🚦 GERBANG INSTRUMEN STEP 0 (R&D boros kredit / gagal telat).**
+  Sebelum tren & naskah: `channel_readiness` (DB, sama producer) + `validate_ai_key` cache TTL
+  (tanpa generate gambar/naskah uji). Uji tenant `test`/`admin_test`/`test_nopub` boleh tanpa
+  YouTube/Telegram. Satu pintu `Pipeline.run()` (stok + direct + admin). Uji: `tests/test_gerbang_instrument_produksi.py`.
+
 - **2026-12-13 (2) — 🚦 GALAT PENYEDIA BERHENTI MEMICU TULIS-ULANG PROMPT (temuan dari data nyata).**
   Penyisiran 30 hari atas `production_runs` (nol tebakan) menemukan cacat yang **lebih mahal** dari
   yang dilaporkan: 6 kegagalan **Gemini 429** pada *Dakwah 1 Umat* & *JaydenSaverio* (12-Des) —
