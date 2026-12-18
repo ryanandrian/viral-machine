@@ -1,4 +1,4 @@
-"""Gerbang instrumen STEP 0 — produksi/uji tidak mulai tagihan sebelum channel siap."""
+"""Gerbang instrumen STEP 0 — DB saja; produksi otomatis ditolak saat channel dijeda."""
 
 import pytest
 from unittest.mock import MagicMock, patch
@@ -7,8 +7,7 @@ from src.exceptions import ConfigError, ErrorClass
 from src.orchestrator.readiness import (
     gerbang_instrument_sebelum_produksi,
     readiness_untuk_run,
-    validasi_kunci_akun_produksi,
-    _VALIDATE_CACHE,
+    _tolak_jika_dijeda_otomatis,
 )
 
 
@@ -40,6 +39,31 @@ class TestReadinessUjiTanpaTerbit:
         assert "model visual" in rd["missing"]
 
 
+class TestDijedaOtomatis:
+    def test_produksi_terjadwal_ditolak_saat_paused(self):
+        ch = {"id": "c1", "production_paused": True, "production_paused_class": "quota_exhausted"}
+        with pytest.raises(ConfigError) as ei:
+            _tolak_jika_dijeda_otomatis(ch, "")
+        assert ei.value.error_class is ErrorClass.QUOTA_EXHAUSTED
+        assert "kredit" in (ei.value.human_message or "").lower()
+
+    def test_uji_pulihkan_boleh_saat_paused(self):
+        ch = {"id": "c1", "production_paused": True, "production_paused_class": "quota_exhausted"}
+        _tolak_jika_dijeda_otomatis(ch, "test")
+
+    def test_gerbang_gabung_uji_pulihkan_tidak_raise_pause(self):
+        sb = MagicMock()
+        ch = {
+            "id": "c1",
+            "tenant_id": "t1",
+            "production_paused": True,
+            "production_paused_class": "quota_exhausted",
+        }
+        with patch("src.orchestrator.readiness.readiness_untuk_run") as ru:
+            ru.return_value = {"ready": True, "missing": [], "check_failed": False, "reasons": []}
+            gerbang_instrument_sebelum_produksi(sb, ch, tenant_config=None, run_kind="test")
+
+
 class TestGerbangInstrument:
     def test_channel_tidak_siap_config_error(self):
         sb = MagicMock()
@@ -65,36 +89,6 @@ class TestGerbangInstrument:
         assert ei.value.error_class is ErrorClass.TRANSIENT
         assert ei.value.milik_kita is True
 
-    def test_kunci_invalid_ditolak(self):
-        _VALIDATE_CACHE.clear()
-        sb = MagicMock()
-        ch = {
-            "id": "c1",
-            "tenant_id": "t1",
-            "llm_account_id": "a1",
-            "tts_account_id": None,
-            "visual_account_id": None,
-        }
-        with patch("src.orchestrator.readiness.readiness_untuk_run") as ru:
-            ru.return_value = {"ready": True, "missing": [], "check_failed": False, "reasons": []}
-            with patch("src.orchestrator.readiness.validasi_kunci_akun_produksi") as vk:
-                vk.return_value = ["kunci OpenAI ditolak penyedia"]
-                with pytest.raises(ConfigError):
-                    gerbang_instrument_sebelum_produksi(sb, ch, tenant_config=None, run_kind="test")
-
-
-class TestValidateCache:
-    def test_cache_hindari_panggilan_ulang(self):
-        _VALIDATE_CACHE.clear()
-        with patch("src.utils.api_key_vault.list_ai_accounts") as la:
-            la.return_value = [
-                {"id": "a1", "provider_key": "openai", "key": "sk-test", "label": "x"}
-            ]
-            with patch("src.utils.api_key_vault.validate_ai_key", return_value="valid") as va:
-                validasi_kunci_akun_produksi("t1", ["a1"])
-                validasi_kunci_akun_produksi("t1", ["a1"])
-        assert va.call_count == 1
-
 
 class TestPipelineMemanggilGerbang:
     def test_pipeline_run_memuat_gerbang_step_0b(self):
@@ -105,3 +99,4 @@ class TestPipelineMemanggilGerbang:
         idx0b = src.index("STEP 0b")
         idx1 = src.index("STEP 1/7")
         assert idx0b < idx1
+        assert "validate_ai_key" not in src[src.index("STEP 0b"):src.index("STEP 1/7")]

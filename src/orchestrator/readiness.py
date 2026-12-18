@@ -9,12 +9,13 @@ Worker, RPC FE, dan trigger DB pakai LOGIKA YANG SAMA PERSIS → akar bug "BE vs
 
 NO-FALLBACK (§3.8): channel tak lengkap → tak produksi (bukan produksi pakai default diam-diam).
 Dipakai producer (skip channel non-ready) — FAIL-OPEN saat cek ERROR transient (lindungi channel sehat).
+
+STEP 0b (2026-12-18): hanya DB — tanpa validate_ai_key tiap run (hemat waktu; cek kunci = saat simpan
+di panel). Produksi otomatis (bukan uji pulihkan) ditolak bila `production_paused`.
 """
 
 from __future__ import annotations
 
-import os
-import time
 from typing import TYPE_CHECKING
 
 from loguru import logger
@@ -25,8 +26,8 @@ if TYPE_CHECKING:
 # Uji produksi / niche tanpa terbit: tidak perlu YouTube/Telegram (selaras testChannelReadiness FE).
 _MISSING_LEPAS_UJI_TANPA_TERBIT = frozenset({"koneksi YouTube", "Telegram"})
 
-_VALIDATE_CACHE: dict[str, tuple[float, str]] = {}
-_VALIDATE_TTL_SEC = max(60, int(os.getenv("VALIDATE_AI_KEY_CACHE_TTL_SEC", "1800")))
+# Jalur tenant sengaja menjalankan uji untuk pulihkan (tombol "Jalankan uji & pulihkan") — boleh walau paused.
+_RUN_KIND_UJI_PULIHKAN = frozenset({"test", "admin_test", "test_nopub", "retry"})
 
 
 def channel_readiness(sb, ch: dict) -> dict:
@@ -58,7 +59,7 @@ def readiness_untuk_run(sb, ch: dict, *, run_kind: str) -> dict:
     rd = channel_readiness(sb, ch)
     if rd.get("check_failed"):
         return rd
-    if run_kind in ("test", "admin_test", "test_nopub") and not rd["ready"]:
+    if run_kind in _RUN_KIND_UJI_PULIHKAN and not rd["ready"]:
         missing = [m for m in rd["missing"] if m not in _MISSING_LEPAS_UJI_TANPA_TERBIT]
         if not missing:
             return {**rd, "ready": True, "missing": []}
@@ -80,48 +81,39 @@ def _format_alasan(reasons: list) -> str:
     return "; ".join(parts)
 
 
-def validasi_kunci_akun_produksi(tenant_id: str, account_ids: list[str]) -> list[str]:
-    """validate-early ke vendor (cache TTL). Kosong = OK."""
-    from src.utils.api_key_vault import list_ai_accounts, validate_ai_key
+def _tolak_jika_dijeda_otomatis(ch: dict, run_kind: str) -> None:
+    """Produksi terjadwal/stok tidak boleh jalan saat circuit-breaker — hanya DB, tanpa panggilan vendor."""
+    from src.exceptions import ConfigError, ErrorClass
 
-    if not tenant_id:
-        return ["tenant tidak dikenali"]
-    ids = [str(a) for a in account_ids if a]
-    if not ids:
-        return []
-
-    try:
-        pool = {str(a["id"]): a for a in list_ai_accounts(tenant_id) if a.get("id")}
-    except Exception as e:
-        logger.warning(f"[Readiness] pool kunci tenant={tenant_id} gagal dibaca: {e}")
-        return []
-
-    masalah: list[str] = []
-    now = time.time()
-    for aid in ids:
-        acc = pool.get(aid)
-        if not acc:
-            masalah.append(f"kunci AI terpilih tidak ada di pool ({aid[:8]}…)")
-            continue
-        pk = (acc.get("provider_key") or "").strip()
-        key = (acc.get("key") or "").strip()
-        if not pk or not key:
-            continue
-        cache_key = f"{tenant_id}:{aid}"
-        cached = _VALIDATE_CACHE.get(cache_key)
-        if cached and cached[0] > now:
-            status = cached[1]
-        else:
-            status = validate_ai_key(pk, key)
-            _VALIDATE_CACHE[cache_key] = (now + _VALIDATE_TTL_SEC, status)
-        if status == "valid":
-            continue
-        label = (acc.get("label") or pk or aid)[:40]
-        if status == "invalid":
-            masalah.append(f"kunci {label} ditolak penyedia — periksa di Pengaturan kunci AI")
-        elif status != "unchecked":
-            masalah.append(f"kunci {label}: status {status}")
-    return masalah
+    if not ch.get("production_paused"):
+        return
+    rk = (run_kind or "").strip()
+    if rk in _RUN_KIND_UJI_PULIHKAN:
+        return
+    kelas = (ch.get("production_paused_class") or "").strip()
+    if kelas == ErrorClass.QUOTA_EXHAUSTED.value:
+        ec = ErrorClass.QUOTA_EXHAUSTED
+        human = (
+            "Kuota/kredit penyedia AI sudah habis. Isi saldo di akun penyedia Anda, "
+            "lalu gunakan Jalankan uji & pulihkan."
+        )
+    else:
+        ec = None
+        human = (ch.get("production_paused_reason") or "").strip()
+        if not human:
+            human = (
+                "Produksi channel dihentikan otomatis — perbaiki penyebabnya "
+                "lalu jalankan uji pulihkan."
+            )
+        elif len(human) > 400:
+            human = human[:397] + "…"
+    raise ConfigError(
+        human,
+        step="validation",
+        error_class=ec,
+        human_message=human,
+        milik_kita=False,
+    )
 
 
 def muat_baris_channel(sb, channel_id: str) -> dict | None:
@@ -142,11 +134,13 @@ def gerbang_instrument_sebelum_produksi(
     tenant_config: "TenantConfig | None",
     run_kind: str,
 ) -> None:
-    """STEP 0b — setelah string kredensial & preset; sebelum tren/naskah (satu pintu semua jalur)."""
+    """STEP 0b — DB saja: rem produksi + readiness; sebelum tren/naskah (satu pintu semua jalur)."""
     from src.exceptions import ConfigError, ErrorClass
 
     if not ch or not ch.get("id"):
         return
+
+    _tolak_jika_dijeda_otomatis(ch, run_kind or "")
 
     rd = readiness_untuk_run(sb, ch, run_kind=run_kind or "")
     if rd.get("check_failed"):
@@ -166,14 +160,3 @@ def gerbang_instrument_sebelum_produksi(
         if alasan:
             teks += f" ({alasan})"
         raise ConfigError(teks, step="validation", milik_kita=False, human_message=teks)
-
-    tenant_id = str(ch.get("tenant_id") or getattr(tenant_config, "tenant_id", "") or "")
-    akun_ids = [
-        ch.get("llm_account_id"),
-        ch.get("tts_account_id"),
-        ch.get("visual_account_id"),
-    ]
-    kunci_masalah = validasi_kunci_akun_produksi(tenant_id, akun_ids)
-    if kunci_masalah:
-        teks = "; ".join(kunci_masalah)
-        raise ConfigError(teks, step="validation", human_message=teks)

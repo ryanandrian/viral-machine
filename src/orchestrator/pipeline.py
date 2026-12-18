@@ -181,7 +181,7 @@ class Pipeline:
                         step="validation",
                     )
 
-            # ── STEP 0b: Instrumen siap (DB readiness + validate-early cache) ─────────
+            # ── STEP 0b: Instrumen siap (hanya DB readiness + rem paused) ─────────
             # Satu gerbang untuk stok otomatis, uji tenant, admin test — SEBELUM tren/naskah tagihan.
             _cid = getattr(tenant_config, "channel_id", None)
             if _cid:

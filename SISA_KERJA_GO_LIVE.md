@@ -1429,6 +1429,11 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
 ---
 
 ### Changelog
+- **2026-12-18 (2) — 🚦 GERBANG INSTRUMEN DIRINGKAS (hanya DB, efisien).**
+  Cabut validate_ai_key tiap run (tetap saat simpan kunci di panel). STEP 0b = readiness DB +
+  tolak produksi otomatis saat channel dijeda (uji pulihkan tenant tetap boleh).
+  **TERPASANG** setelah commit + deploy BE.
+
 - **2026-12-18 — 🚦 GERBANG INSTRUMEN STEP 0 (R&D boros kredit / gagal telat).**
   Sebelum tren & naskah: `channel_readiness` (DB, sama producer) + `validate_ai_key` cache TTL
   (tanpa generate gambar/naskah uji). Uji tenant `test`/`admin_test`/`test_nopub` boleh tanpa
