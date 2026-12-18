@@ -1433,6 +1433,7 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
   Sebelum tren & naskah: `channel_readiness` (DB, sama producer) + `validate_ai_key` cache TTL
   (tanpa generate gambar/naskah uji). Uji tenant `test`/`admin_test`/`test_nopub` boleh tanpa
   YouTube/Telegram. Satu pintu `Pipeline.run()` (stok + direct + admin). Uji: `tests/test_gerbang_instrument_produksi.py`.
+  **TERPASANG** 2026-12-18: commit `962bf54`, deploy BE OK.
 
 - **2026-12-13 (2) — 🚦 GALAT PENYEDIA BERHENTI MEMICU TULIS-ULANG PROMPT (temuan dari data nyata).**
   Penyisiran 30 hari atas `production_runs` (nol tebakan) menemukan cacat yang **lebih mahal** dari
