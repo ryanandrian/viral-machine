@@ -1432,7 +1432,7 @@ Rinciannya: `AGENT_AND_AFILIATION_ARCITECTURE.md` **§9e**.
 - **2026-12-18 (2) — 🚦 GERBANG INSTRUMEN DIRINGKAS (hanya DB, efisien).**
   Cabut validate_ai_key tiap run (tetap saat simpan kunci di panel). STEP 0b = readiness DB +
   tolak produksi otomatis saat channel dijeda (uji pulihkan tenant tetap boleh).
-  **TERPASANG** setelah commit + deploy BE.
+  **TERPASANG** 2026-12-18: commit `468057f`, deploy BE OK.
 
 - **2026-12-18 — 🚦 GERBANG INSTRUMEN STEP 0 (R&D boros kredit / gagal telat).**
   Sebelum tren & naskah: `channel_readiness` (DB, sama producer) + `validate_ai_key` cache TTL
